@@ -4,7 +4,10 @@
 
 {% block content %}
     <h1>Рецепты</h1>
-    <p>Всего рецептов: {{ recipes|length }}</p>
+    <p>
+        Всего рецептов: {{ recipes|length }}.
+        <a href="{% url 'recipes:search' %}">Подобрать рецепт по времени</a>
+    </p>
     {% for recipe in recipes %}
         {% include "recipes/includes/recipe_card.html" %}
     {% empty %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Подбор рецепта - Recipe Service{% endblock %}
+
+{% block content %}
+    <h1>Подбор рецепта по времени</h1>
+    <form method="get" class="row g-2 align-items-end mb-4">
+        <div class="col-auto">
+            <label for="max_time" class="form-label">Не дольше, мин</label>
+            <input
+                type="number"
+                id="max_time"
+                name="max_time"
+                min="1"
+                value="{{ max_time }}"
+                class="form-control"
+                required
+            >
+        </div>
+        <div class="col-auto">
+            <label for="category" class="form-label">Категория</label>
+            <select id="category" name="category" class="form-select">
+                <option value="">Любая</option>
+                {% for item in categories %}
+                    <option
+                        value="{{ item.category }}"
+                        {% if item.category == category %}selected{% endif %}
+                    >{{ item.category }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Найти</button>
+        </div>
+    </form>
+
+    {% if error %}
+        <p class="text-danger">{{ error }}</p>
+    {% elif max_time %}
+        <h2 class="h4">
+            Рецепты до {{ max_time }} мин{% if category %}, категория "{{ category }}"{% endif %}
+        </h2>
+        <ul class="list-group">
+            {% for recipe in results %}
+                <li class="list-group-item d-flex justify-content-between">
+                    <a href="{% url 'recipes:detail' recipe.id %}">{{ recipe.title }}</a>
+                    <span class="text-muted">
+                        {{ recipe.category }}, {{ recipe.cook_time_min }} мин
+                    </span>
+                </li>
+            {% empty %}
+                <li class="list-group-item">Подходящих рецептов нет.</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <a href="{% url 'recipes:list' %}" class="btn btn-outline-secondary mt-3">
+        &larr; ко всем рецептам
+    </a>
+{% endblock %}

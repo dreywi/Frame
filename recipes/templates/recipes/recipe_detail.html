@@ -36,11 +36,15 @@
                     {% endif %}
                 </p>
                 <h2 class="h5">
-                    Ингредиенты ({{ recipe.ingredients|length }}):
+                    Ингредиенты ({{ ingredients|length }}):
                 </h2>
                 <ul class="list-group">
-                    {% for ingredient in recipe.ingredients %}
-                        <li class="list-group-item">{{ ingredient }}</li>
+                    {% for ingredient in ingredients %}
+                        <li class="list-group-item">
+                            {{ ingredient.name }}:
+                            {{ ingredient.amount|floatformat:"-1" }}
+                            {{ ingredient.unit }}
+                        </li>
                     {% empty %}
                         <li class="list-group-item">Ингредиенты не указаны.</li>
                     {% endfor %}
