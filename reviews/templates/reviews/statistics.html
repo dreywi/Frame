@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Статистика - Recipe Service{% endblock %}
+
+{% block content %}
+    <h1>Статистика</h1>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card stat-card"><div class="card-body">
+                <div class="stat-value">{{ totals.recipes_count }}</div>
+                <div>рецептов</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card"><div class="card-body">
+                <div class="stat-value">{{ totals.users_count }}</div>
+                <div>пользователей</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card"><div class="card-body">
+                <div class="stat-value">{{ totals.reviews_count }}</div>
+                <div>отзывов всего</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card"><div class="card-body">
+                <div class="stat-value">{{ totals.active_reviews_count }}</div>
+                <div>активных отзывов</div>
+            </div></div>
+        </div>
+    </div>
+
+    <h2 class="h4">Отзывы по рецептам</h2>
+    <table class="table">
+        <thead>
+            <tr><th>Рецепт</th><th>Активных отзывов</th><th>Средняя оценка</th></tr>
+        </thead>
+        <tbody>
+            {% for item in by_recipe %}
+                <tr>
+                    <td><a href="{% url 'recipes:detail' item.id %}">{{ item.title }}</a></td>
+                    <td>{{ item.reviews_count }}</td>
+                    <td>{{ item.avg_rating|default:"нет оценок" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="3">Данные отсутствуют.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2 class="h4">Рецепты по категориям</h2>
+    <table class="table">
+        <thead>
+            <tr><th>Категория</th><th>Рецептов</th><th>Среднее время, мин</th></tr>
+        </thead>
+        <tbody>
+            {% for item in by_category %}
+                <tr>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.recipes_count }}</td>
+                    <td>{{ item.avg_cook_time|floatformat:0 }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="3">Данные отсутствуют.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2 class="h4">Рецепты со средней оценкой от {{ min_rating }}</h2>
+    <ul class="list-group">
+        {% for item in top_rated %}
+            <li class="list-group-item d-flex justify-content-between">
+                <a href="{% url 'recipes:detail' item.id %}">{{ item.title }}</a>
+                <span class="badge bg-success rating">{{ item.avg_rating }} / 5</span>
+            </li>
+        {% empty %}
+            <li class="list-group-item">Таких рецептов пока нет.</li>
+        {% endfor %}
+    </ul>
+{% endblock %}

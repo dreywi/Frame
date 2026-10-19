@@ -15,12 +15,13 @@
                 <h1 class="card-title h3">Отзыв №{{ review.id }}</h1>
                 <p class="card-text">
                     <strong>Рецепт:</strong>
-                    <a href="{% url 'recipes:detail' review.recipe.id %}">
-                        {{ review.recipe.title }}
+                    <a href="{% url 'recipes:detail' review.recipe_id %}">
+                        {{ review.recipe_title }}
                     </a>
                 </p>
                 <p class="card-text">
-                    <strong>Пользователь:</strong> {{ review.user.name }}
+                    <strong>Пользователь:</strong> {{ review.user_name }}
+                    ({{ review.user_email }})
                 </p>
                 <p class="card-text">
                     <strong>Оценка:</strong> {{ review.rating }} / 5

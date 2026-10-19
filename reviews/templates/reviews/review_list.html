@@ -9,8 +9,8 @@
         {% for review in reviews %}
             <li class="list-group-item d-flex justify-content-between">
                 <a href="{% url 'reviews:detail' review.id %}">
-                    №{{ review.id }}: {{ review.recipe.title }},
-                    {{ review.user.name }} - {{ review.rating }}/5
+                    №{{ review.id }}: {{ review.recipe_title }},
+                    {{ review.user_name }} - {{ review.rating }}/5
                 </a>
                 {% include "reviews/includes/review_status.html" %}
             </li>

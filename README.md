@@ -4,15 +4,15 @@
 Сервис для работы с кулинарными рецептами: просмотр, поиск, подбор по
 времени приготовления, пересчет ингредиентов на нужное число порций и
 отзывы пользователей с оценками. Консольная версия (ПР3) дополнена
-веб-интерфейсом на Django (ПР5), страницы которого построены на системе
-шаблонов Django (ПР6).
+веб-интерфейсом на Django (ПР5) с системой шаблонов (ПР6); данные
+веб-интерфейса хранятся в базе SQLite и получаются SQL-запросами (ПР7).
 
 ## Используемые технологии
 - Python 3;
 - Django 5.2 -- веб-фреймворк;
+- SQLite и модуль `sqlite3` стандартной библиотеки -- база данных и SQL;
 - Django Template Language -- шаблоны страниц;
-- HTML -- разметка шаблонов;
-- Bootstrap 5.3 (подключен через CDN) и собственный CSS -- оформление;
+- HTML, Bootstrap 5.3 (CDN) и собственный CSS -- оформление;
 - JavaScript -- небольшое клиентское поведение (год в подвале);
 - pytest -- автоматизированные тесты;
 - flake8 -- проверка качества кода.
@@ -77,179 +77,171 @@ User ──оставляет──> Review ──относится к──> R
 доступны напрямую: `review.recipe.title`, `review.user.name`.
 `Recipe` содержит список `Ingredient` (композиция).
 
-## Страницы веб-интерфейса
-| URL | Имя маршрута | View-функция | Шаблон |
+## База данных
+Файл базы: `data/recipes.sqlite`. Схема описана в `sql/schema.sql`.
+
+| Таблица | Поле | Тип | Назначение |
 |---|---|---|---|
-| `/` | `homepage:index` | `homepage.views.index()` | `homepage/index.html` |
-| `/recipes/` | `recipes:list` | `recipes.views.recipes()` | `recipes/recipe_list.html` |
-| `/recipes/<int:recipe_id>/` | `recipes:detail` | `recipes.views.recipe_detail()` | `recipes/recipe_detail.html` |
-| `/reviews/` | `reviews:list` | `reviews.views.reviews()` | `reviews/review_list.html` |
-| `/reviews/<int:review_id>/` | `reviews:detail` | `reviews.views.review_detail()` | `reviews/review_detail.html` |
+| `users` | `id` | INTEGER | первичный ключ |
+| | `name` | TEXT | имя |
+| | `email` | TEXT | электронная почта |
+| `recipes` | `id` | INTEGER | первичный ключ |
+| | `title` | TEXT | название |
+| | `category` | TEXT | категория |
+| | `servings` | INTEGER | число порций |
+| | `cook_time_min` | INTEGER | время приготовления, мин |
+| | `calories_per_serving` | REAL | калорийность порции |
+| `ingredients` | `id` | INTEGER | первичный ключ |
+| | `recipe_id` | INTEGER | внешний ключ -> `recipes.id` |
+| | `name` | TEXT | название ингредиента |
+| | `amount` | REAL | количество |
+| | `unit` | TEXT | единица измерения |
+| `reviews` | `id` | INTEGER | первичный ключ |
+| | `recipe_id` | INTEGER | внешний ключ -> `recipes.id` |
+| | `user_id` | INTEGER | внешний ключ -> `users.id` |
+| | `rating` | INTEGER | оценка 1-5 |
+| | `comment` | TEXT | комментарий, может отсутствовать (`NULL`) |
+| | `is_deleted` | INTEGER | 0 -- активен, 1 -- удален |
 
-Содержимое страниц:
-- главная -- описание сервиса и переходы к разделам;
-- список рецептов -- число рецептов и карточки с категорией, временем
-  и скоростью приготовления;
-- карточка рецепта -- категория, порции, время, калорийность,
-  средняя оценка, список ингредиентов;
-- список отзывов -- число отзывов, рецепт, пользователь, оценка, статус;
-- карточка отзыва -- рецепт (ссылка), пользователь, оценка,
-  комментарий, статус.
+Связи: у рецепта много ингредиентов и отзывов, у пользователя много
+отзывов; каждый отзыв относится к одному рецепту и одному пользователю.
+Ингредиенты, вложенные в рецепт в JSON, вынесены в отдельную таблицу.
+Все поля, кроме `reviews.comment`, объявлены `NOT NULL`.
 
-Если рецепт или отзыв не найден, шаблон показывает сообщение об этом,
-а ответ имеет код 404 (`render(..., status=404)`). Для адресов без
-маршрута работает собственная страница 404: `homepage.views.page_not_found()`
-и шаблон `homepage/page_not_found.html`, подключены через `handler404`
-в `recipe_service/urls.py`; видна при `DEBUG = False`.
+Слой работы с базой:
+- `db/database.py` -- `get_connection()` открывает базу и включает
+  проверку внешних ключей (`PRAGMA foreign_keys = ON`); `fetch_all()`
+  выполняет запрос с параметрами `?` и возвращает строки
+  `sqlite3.Row`, поля которых доступны по имени;
+- `db/import_json.py` -- переносит данные из `data/*.json` в таблицы
+  методом `executemany()` с параметрами `?`, сохраняет изменения
+  `commit()`, при ошибке откатывает `rollback()`; перед вставкой очищает
+  таблицы, поэтому его можно запускать повторно;
+- `sql/queries.sql` -- 12 проверенных запросов с комментариями.
+
+| № | Запрос | Вид | Страница |
+|---|---|---|---|
+| 1 | список рецептов с меткой скорости (`CASE`) | выборка | `/recipes/` |
+| 2 | категории без повторов (`DISTINCT`) | выборка | `/recipes/search/` |
+| 3 | рецепты не дольше N минут, по категории | WHERE, параметры | `/recipes/search/` |
+| 4 | рецепт по id | WHERE | `/recipes/<id>/` |
+| 5 | ингредиенты рецепта | WHERE | `/recipes/<id>/` |
+| 6 | средняя оценка рецепта | AVG | `/recipes/<id>/` |
+| 7 | отзывы с рецептом и автором | JOIN | `/reviews/` |
+| 8 | отзыв по id со связанными данными | JOIN, WHERE | `/reviews/<id>/` |
+| 9 | общие количества | COUNT | `/reviews/statistics/` |
+| 10 | отзывы и средняя оценка по рецептам | LEFT JOIN, GROUP BY | `/reviews/statistics/` |
+| 11 | рецепты и среднее время по категориям | GROUP BY | `/reviews/statistics/` |
+| 12 | рецепты со средней оценкой не ниже порога | GROUP BY, HAVING | `/reviews/statistics/` |
+
+Значения, полученные от пользователя, передаются в SQL только через
+параметры `?`; конкатенация и f-строки для этого не используются.
+
+## Страницы веб-интерфейса
+| URL | Имя маршрута | Шаблон | Данные |
+|---|---|---|---|
+| `/` | `homepage:index` | `homepage/index.html` | -- |
+| `/recipes/` | `recipes:list` | `recipes/recipe_list.html` | запрос 1 |
+| `/recipes/search/` | `recipes:search` | `recipes/recipe_search.html` | запросы 2, 3 |
+| `/recipes/<int:recipe_id>/` | `recipes:detail` | `recipes/recipe_detail.html` | запросы 4-6 |
+| `/reviews/` | `reviews:list` | `reviews/review_list.html` | запрос 7 |
+| `/reviews/<int:review_id>/` | `reviews:detail` | `reviews/review_detail.html` | запрос 8 |
+| `/reviews/statistics/` | `reviews:statistics` | `reviews/statistics.html` | запросы 9-12 |
+
+Подбор рецепта: форма методом GET с полями "Не дольше, мин" и
+"Категория"; время проверяется на целое число до выполнения запроса.
+Статистика: общие количества, таблица отзывов по рецептам (включая
+рецепты без отзывов), таблица рецептов по категориям и список рецептов
+со средней оценкой от 4.
+
+Если рецепт или отзыв не найден, шаблон показывает сообщение, а ответ
+имеет код 404. Для адресов без маршрута работает собственная страница
+404 (`homepage.views.page_not_found()`), видна при `DEBUG = False`.
+
+Навигация: Главная | Рецепты | Отзывы | Статистика; ссылки строятся
+тегом `{% url %}` по именам маршрутов.
 
 ## Шаблоны и представления
-View-функции не формируют HTML. Они загружают данные средствами ПР3
-(`load_recipes()`, `load_users()`, `load_reviews()`), находят объект
-(`find_recipe_by_id()`, `find_review_by_id()`), при необходимости
-вычисляют значения предметной логики (`average_rating()`), передают
-их в контекст и вызывают `render()`.
-
-Используемые возможности Django Template Language:
-- базовый шаблон `templates/base.html` с блоками `{% block title %}`
-  и `{% block content %}`; страницы наследуют его через `{% extends %}`;
-- включаемые шаблоны `{% include %}`: навигация
-  `includes/navigation.html`, карточка рецепта
-  `recipes/includes/recipe_card.html`, статус отзыва
-  `reviews/includes/review_status.html` (используется в списке и в
-  карточке отзыва);
-- вывод данных `{{ ... }}`, в том числе методы объектов без аргументов
-  (`{{ recipe.speed_label }}`);
-- циклы `{% for %}` с `{% empty %}` для пустых коллекций;
-- условия `{% if %}`: найден ли объект, есть ли оценка, удален ли отзыв;
-- именованные URL с пространствами имен (`app_name`): ссылки строятся
-  тегом `{% url 'recipes:detail' recipe.id %}`, жестко заданных адресов
-  в шаблонах нет;
-- фильтры: `length` (число рецептов, отзывов, ингредиентов), `default`
-  (пустой комментарий -> "без комментария"), `floatformat`
-  (калорийность без дробной части).
+View-функции выполняют SQL-запросы через `fetch_all()`, передают
+полученные строки в контекст и вызывают `render()`. HTML формируют
+шаблоны: базовый `templates/base.html` с блоками `title` и `content`,
+включаемые `includes/navigation.html`, `recipes/includes/recipe_card.html`,
+`reviews/includes/review_status.html`; циклы `{% for %}` с `{% empty %}`,
+условия `{% if %}`, фильтры `length`, `default`, `floatformat`.
 
 ## Статические файлы
 Подключаются в `base.html` через `{% load static %}` и `{% static %}`:
 - `homepage/static/homepage/css/style.css` -- собственные стили: фон,
   шапка с логотипом, карточки рецептов (`recipe-card`), статусы отзывов
-  (`review-status-*`), подвал;
+  (`review-status-*`), плашки статистики (`stat-card`), подвал;
 - `homepage/static/homepage/js/main.js` -- выводит текущий год в подвале;
 - `homepage/static/homepage/img/logo.png` -- логотип в шапке.
 
 ## Основные операции
 
 ### В веб-интерфейсе
-- просмотр списка рецептов;
-- карточка рецепта с ингредиентами и средней оценкой;
-- просмотр списка отзывов;
-- карточка отзыва со связанными рецептом и пользователем.
+- просмотр списка рецептов и карточки рецепта с ингредиентами и
+  средней оценкой;
+- подбор рецептов по времени приготовления и категории;
+- просмотр списка отзывов и карточки отзыва;
+- просмотр статистики по рецептам, категориям и оценкам.
 
 ### Только в консольной версии
 Эти операции реализованы в ПР3. В веб-интерфейсе они появятся вместе
 с формами и POST-запросами:
-- поиск рецепта по названию;
-- подбор рецептов по ограничению времени и сортировка;
 - пересчет ингредиентов и калорий на заданное число порций;
 - добавление рецепта;
 - просмотр и добавление пользователей;
 - создание отзыва с проверкой правила и удаление отзыва.
 
 ## Хранение данных
-Данные хранятся в JSON-файлах:
-- `data/users.json`;
-- `data/recipes.json` (ингредиенты вложены в рецепт);
-- `data/reviews.json`.
-
-При загрузке данные преобразуются в объекты, при выходе из консольной
-программы объекты сохраняются обратно; веб-интерфейс данные только
-читает. В `reviews.json` вместо объектов хранятся идентификаторы
-`recipe_id` и `user_id`; при загрузке по ним находятся объекты
-`Recipe` и `User`. Отзыв с несуществующим рецептом или пользователем
-пропускается. Отсутствующий файл или некорректный JSON не прерывают
-работу программы.
-
-Django ORM и база данных проекта пока не используются.
+Веб-интерфейс читает данные из базы `data/recipes.sqlite`. JSON-файлы
+каталога `data/` остаются исходными данными: из них база заполняется
+скриптом `db/import_json.py`, и с ними по-прежнему работает консольная
+версия (`storage.py`). Django ORM пока не используется: запросы к базе
+выполняются средствами `sqlite3`.
 
 ## Структура проекта
 ```text
 recipe-service/
 ├── README.md
 ├── requirements.txt
-├── .gitignore
-├── .flake8
 ├── manage.py
 ├── main.py
 ├── storage.py
 ├── utils.py
-├── recipe_service/
-│   ├── settings.py
-│   ├── urls.py
-│   ├── asgi.py
-│   └── wsgi.py
-├── templates/
-│   ├── base.html
-│   └── includes/
-│       └── navigation.html
-├── homepage/
-│   ├── templates/homepage/
-│   │   ├── index.html
-│   │   └── page_not_found.html
-│   ├── static/homepage/
-│   │   ├── css/style.css
-│   │   ├── js/main.js
-│   │   └── img/logo.png
-│   ├── views.py
-│   └── urls.py
-├── recipes/
-│   ├── templates/recipes/
-│   │   ├── recipe_list.html
-│   │   ├── recipe_detail.html
-│   │   └── includes/recipe_card.html
-│   ├── views.py
-│   └── urls.py
-├── reviews/
-│   ├── templates/reviews/
-│   │   ├── review_list.html
-│   │   ├── review_detail.html
-│   │   └── includes/review_status.html
-│   ├── views.py
-│   └── urls.py
-├── models/
-│   ├── users.py
-│   ├── recipes.py
-│   └── reviews.py
+├── recipe_service/      настройки Django-проекта
+├── templates/           base.html, includes/navigation.html
+├── homepage/            главная, 404, static/ (css, js, img)
+├── recipes/             views.py, urls.py, templates/recipes/
+├── reviews/             views.py, urls.py, templates/reviews/
+├── db/
+│   ├── __init__.py
+│   ├── database.py
+│   └── import_json.py
+├── sql/
+│   ├── schema.sql
+│   └── queries.sql
+├── models/              классы User, Ingredient, Recipe, Review (ПР3)
 ├── data/
 │   ├── users.json
 │   ├── recipes.json
-│   └── reviews.json
+│   ├── reviews.json
+│   └── recipes.sqlite
 └── tests/
-    ├── test_users.py
-    ├── test_recipes.py
-    ├── test_reviews.py
-    └── test_storage.py
 ```
-В Django-приложениях также есть файлы, созданные `startapp`
-(`__init__.py`, `admin.py`, `apps.py`, `models.py`, `tests.py`,
-`migrations/`); они будут заполнены в следующих работах.
 
 ## Назначение модулей
 - `manage.py` -- утилита управления Django-проектом;
-- `recipe_service/settings.py` -- настройки: зарегистрированные
-  приложения, каталог шаблонов уровня проекта (`TEMPLATES["DIRS"]`);
-- `recipe_service/urls.py` -- маршруты верхнего уровня и `handler404`;
-- `templates/` -- общие шаблоны сайта: базовый шаблон и навигация;
+- `recipe_service/` -- настройки, маршруты верхнего уровня, `handler404`;
+- `templates/` -- общие шаблоны сайта;
 - `homepage/` -- главная страница, страница 404, статические файлы;
-- `recipes/` -- страницы списка и карточки рецепта;
-- `reviews/` -- страницы списка и карточки отзыва;
-- `main.py` -- консольная версия: меню и пользовательские сценарии;
-- `models/` -- классы `User`, `Ingredient`, `Recipe`, `Review` и функции
-  работы с ними;
-- `storage.py` -- преобразование JSON <-> объекты;
-- `utils.py` -- безопасный ввод `input_int()`, `input_text()`.
-
-Отдельного приложения для пользователей нет: в Django есть встроенная
-модель `User` (`django.contrib.auth`), она понадобится вместе с
-аутентификацией.
+- `recipes/` -- страницы рецептов и подбор рецепта;
+- `reviews/` -- страницы отзывов и статистика;
+- `db/` -- подключение к SQLite и перенос данных из JSON;
+- `sql/` -- схема базы и SQL-запросы проекта;
+- `main.py`, `models/`, `storage.py`, `utils.py` -- консольная версия
+  и классы предметной области ПР3.
 
 ## Установка и запуск
 ```text
@@ -260,6 +252,19 @@ python manage.py migrate
 python manage.py runserver
 ```
 После запуска открыть в браузере http://127.0.0.1:8000/
+
+База `data/recipes.sqlite` уже есть в репозитории. Пересоздать ее из
+JSON:
+```text
+Remove-Item data\recipes.sqlite
+python -c "import sqlite3; conn = sqlite3.connect('data/recipes.sqlite'); conn.executescript(open('sql/schema.sql', encoding='utf-8').read()); conn.commit(); conn.close()"
+python -m db.import_json
+```
+
+Проверка запросов в консоли SQLite (Python 3.12+):
+```text
+python -m sqlite3 data/recipes.sqlite
+```
 
 Консольная версия:
 ```text
@@ -283,21 +288,21 @@ flake8 .
 
 ## Текущее состояние и план развития
 Реализовано:
-- ПР5: Django-проект `recipe_service`, приложения `homepage`, `recipes`,
-  `reviews`, маршрутизация двух уровней, страницы на данных ПР3;
-- ПР6: перевод всех страниц на шаблоны Django, базовый шаблон и
-  наследование, включаемые шаблоны, контекст, циклы и условия,
-  именованные URL с пространствами имен, фильтры, статические файлы
-  (CSS, JavaScript, изображение), страница 404 на шаблоне.
+- ПР5: Django-проект и приложения `homepage`, `recipes`, `reviews`,
+  маршрутизация, страницы на данных ПР3;
+- ПР6: шаблоны Django, наследование, include, именованные URL,
+  фильтры, статические файлы;
+- ПР7: база SQLite (`sql/schema.sql`), перенос данных из JSON
+  (`db/import_json.py`), 12 SQL-запросов (`sql/queries.sql`), страницы
+  рецептов и отзывов получают данные из SQLite, подбор рецепта по
+  времени и категории, страница статистики.
 
 Пока не реализовано:
-- данные хранятся в JSON-файлах, Django ORM не используется;
-- формы для создания и изменения данных отсутствуют;
-- работа с базой данных относится к следующим практическим работам.
+- Django ORM и модели Django не используются;
+- формы для создания и изменения данных отсутствуют.
 
 Планируется:
-- перенос `Recipe`, `Ingredient`, `Review` в Django ORM и подключение
-  базы данных;
+- подключение базы к Django через Django ORM, модели и миграции;
 - формы для операций, пока доступных только в консоли;
 - пользователи и авторизация;
 - разработка API;

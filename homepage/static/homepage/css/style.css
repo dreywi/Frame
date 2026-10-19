@@ -34,3 +34,14 @@ body {
 .site-footer {
     color: #8a7560;
 }
+
+.stat-card {
+    border-top: 4px solid #e07a2f;
+    text-align: center;
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #e07a2f;
+}
