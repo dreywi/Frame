@@ -6,3 +6,16 @@ __pycache__/
 .env
 .pytest_cache/
 db.sqlite3
+# Локальные базы данных и резервные копии
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.db
+
+# Локальные письма
+sent_emails/
+
+# Кэш и временные файлы
+.coverage
+htmlcov/
