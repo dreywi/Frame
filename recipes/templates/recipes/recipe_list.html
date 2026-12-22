@@ -4,13 +4,33 @@
 
 {% block content %}
     <h1>Рецепты</h1>
+
     <p>
-        Всего рецептов: {{ recipes|length }}.
-        <a href="{% url 'recipes:search' %}">Подобрать рецепт по времени</a>
+        Всего рецептов: {{ total_recipes }}.
+        <a href="{% url 'recipes:search' %}">
+            Подобрать рецепт по времени
+        </a>
     </p>
+
     {% for recipe in recipes %}
         {% include "recipes/includes/recipe_card.html" %}
     {% empty %}
         <p>Рецепты не найдены.</p>
     {% endfor %}
+
+    {% if is_paginated %}
+        <nav aria-label="Навигация по страницам">
+            {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}">Назад</a>
+            {% endif %}
+
+            <span>
+                Страница {{ page_obj.number }} из {{ paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}">Вперёд</a>
+            {% endif %}
+        </nav>
+    {% endif %}
 {% endblock %}
