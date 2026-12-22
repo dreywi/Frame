@@ -1,4 +1,7 @@
-from models import Ingredient, Recipe, User
+from pathlib import Path
+from typing import List
+
+from models import Ingredient, Recipe, Review, User
 from models.reviews import create_review
 from storage import (
     load_recipes,
@@ -10,11 +13,11 @@ from storage import (
 )
 
 
-def test_round_trip(tmp_path):
+def test_round_trip(tmp_path: Path) -> None:
     users = [User(1, "Анна", "anna@example.com")]
     recipes = [Recipe(1, "Омлет", "Завтраки", 1, 10, 320.0,
                       [Ingredient("Яйца", 3, "шт")])]
-    reviews = []
+    reviews: List[Review] = []
     create_review(reviews, recipes[0], users[0], 4, "Вкусно")
     reviews[0].delete()
 
@@ -34,17 +37,17 @@ def test_round_trip(tmp_path):
     assert loaded_reviews[0].is_deleted
 
 
-def test_missing_file_returns_empty(tmp_path):
+def test_missing_file_returns_empty(tmp_path: Path) -> None:
     assert load_users(tmp_path / "nope.json") == []
 
 
-def test_broken_json_returns_empty(tmp_path):
+def test_broken_json_returns_empty(tmp_path: Path) -> None:
     path = tmp_path / "users.json"
     path.write_text("{broken", encoding="utf-8")
     assert load_users(path) == []
 
 
-def test_review_with_unknown_recipe_skipped(tmp_path):
+def test_review_with_unknown_recipe_skipped(tmp_path: Path) -> None:
     path = tmp_path / "reviews.json"
     path.write_text(
         '[{"id": 1, "recipe_id": 9, "user_id": 1, "rating": 5}]',
